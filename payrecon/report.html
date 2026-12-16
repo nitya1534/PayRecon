@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PayRecon | Reconciliation report</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#142e35;--muted:#52686f;--edge:#dce5e6;--teal:#087b68;--amber:#ad5d16;--blue:#4975b6}
+body{margin:0;color:var(--ink);background:#f4f7f7;font:15px/1.5 "Segoe UI",Arial,sans-serif;font-variant-numeric:tabular-nums}
+main,header>div{width:min(1160px,92%);margin:auto}
+header{background:#112e34;color:#fff}
+header>div,.flex,.spread,nav,.key{display:flex;align-items:center;gap:14px}
+.spread,header>div{justify-content:space-between;flex-wrap:wrap}
+header>div{min-height:70px;padding:12px 0}
+.brand{font-size:21px;font-weight:700;letter-spacing:-.5px;gap:9px}
+.tag{font-size:12px;color:#b2e9dc;letter-spacing:1.3px;text-transform:uppercase;font-weight:600}
+h1,h2,p{margin:0}
+h1{font-size:clamp(26px,4vw,36px);letter-spacing:-1.2px;line-height:1.25;margin-bottom:5px}
+h2{font-size:18px;letter-spacing:-.3px}
+p,small,.muted{color:var(--muted)}
+small,footer{font-size:13px}
+.title{margin:32px 0 23px}
+.badge{display:inline-block;font-weight:600;padding:6px 12px;border-radius:20px;background:#d8f1e9;color:#075d50;font-size:13px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+section,.stats article{border:1px solid var(--edge);background:white;border-radius:12px}
+.stats article{padding:17px 22px}
+.num{font-size:33px;font-weight:650;letter-spacing:-.8px;line-height:1.34;margin:2px 0}
+.label{font-size:14px;font-weight:600}
+section{margin:18px 0;padding:22px 24px}
+.key{font-size:12px;color:var(--muted);flex-wrap:wrap}
+.key span:before{content:"";display:inline-block;width:9px;height:9px;background:var(--color);border-radius:2px;margin-right:5px}
+.line{display:grid;grid-template-columns:150px 1fr 68px;align-items:center;gap:16px;margin:15px 0;font-size:14px}
+.line b{text-align:right}
+.bar{display:flex;overflow:hidden;height:16px;border-radius:4px;background:#eee}
+#changes{font-size:14px;border-top:1px solid var(--edge);padding-top:14px;margin-top:18px}
+#changes b{color:var(--teal)}
+nav{gap:25px;border-bottom:1px solid var(--edge);margin-bottom:18px}
+button,input,select{font:inherit;color:inherit;background:white;border:1px solid #cddadc;border-radius:7px;padding:8px 11px;font-size:14px;max-width:100%}
+button,select{cursor:pointer}
+button:hover{background:#edf7f4}
+button:disabled{opacity:.4;cursor:default}
+nav button{padding:0 0 11px;border:none;border-bottom:3px solid transparent;border-radius:0;font-size:16px;font-weight:600;color:var(--muted)}
+nav button.active{border-color:var(--teal);color:var(--teal)}
+.wrap{overflow:auto;margin:16px 0}
+table{width:100%;border-collapse:collapse;text-align:left;font-size:14px;white-space:nowrap}
+th{font-weight:600;color:var(--muted);background:#f1f6f6;font-size:13px}
+th,td{padding:11px 12px;border-bottom:1px solid #e6eeee}
+tr:hover td{background:#f7fafa}
+.money{text-align:right}
+code{font:13px Consolas,monospace;overflow-wrap:anywhere}
+footer{padding:0 0 26px;color:var(--muted)}
+[hidden]{display:none!important}
+@media(max-width:760px){
+.stats{grid-template-columns:repeat(2,1fr);gap:10px}.stats article,section{padding:14px}
+.num{font-size:27px}.line{grid-template-columns:92px 1fr 50px;gap:5px;font-size:12px}
+.key{gap:8px}.flex{flex-wrap:wrap}nav{gap:15px}.tag{font-size:10px}
+input,select{width:100%}.filters{width:100%;gap:8px}.title{margin:20px 0}
+}
+</style>
+<header><div><div class="brand flex"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#86e2c6"/><path d="M7 10h18M7 16h8M7 22h5m4-2 3 3 6-8" stroke="#112e34" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>PayRecon</div><div class="tag">Synthetic data &nbsp; / &nbsp; INR</div></div></header>
+<main>
+<div class="spread title"><div><h1>Reconciliation overview</h1><p id="stamp"></p></div><div id="verified"></div></div>
+<div class="stats" id="stats"></div>
+<section><div class="spread"><h2>Recovery by run</h2><div class="key" id="key"></div></div>
+<div id="bars"></div><div id="changes"></div></section>
+<section>
+<nav><button class="active" id="queueTab">Exceptions</button><button id="auditTab">Recovery log</button></nav>
+<div id="queue">
+<div class="spread"><p id="caption"></p><div class="flex filters"><select aria-label="Filter by reason" id="filter"><option value="">All reasons</option></select><input aria-label="Search transaction ID" type="search" id="search" placeholder="Find transaction ID"></div></div>
+<div class="wrap"><table><thead><tr><th>Transaction</th><th>Reason</th><th class="money">Expected net</th><th class="money">Bank total</th><th>Next step</th></tr></thead><tbody id="body"></tbody></table></div>
+<div class="spread"><small id="range"></small><div class="flex"><button id="prev">Previous</button><button id="next">Next</button></div></div>
+</div>
+<div id="audit" hidden><p>File failures and recovery attempts across all runs</p>
+<div class="wrap"><table><thead><tr><th>Run</th><th>Source</th><th>Action</th><th>Evidence</th></tr></thead><tbody id="events"></tbody></table></div>
+<h2>Run history</h2>
+<div class="wrap"><table><thead><tr><th>Run</th><th>UTC</th><th>Recovery</th><th>Files loaded</th><th>Result SHA-256</th></tr></thead><tbody id="runs"></tbody></table></div>
+<p>Hashes cover sorted reconciliation results. Each run keeps its own audit record.</p></div>
+</section>
+<footer>Read-only snapshot · No funds moved · Amounts in INR · All open cases are in exceptions.csv in the project output.</footer>
+</main>
+<script>
+const data=__PAYLOAD__;
+const $=id=>document.getElementById(id);
+const num=n=>n.toLocaleString('en-IN');
+const money=v=>v==null?'—':(v/100).toLocaleString('en-IN',{style:'currency',currency:'INR'});
+const runs=data.runs, last=runs.at(-1), s=last.summary, preview=data.preview;
+const total=o=>Object.values(o).reduce((a,b)=>a+b,0);
+const review=o=>total(o)-(o.MATCHED||0)-(o.WAITING||0)-(o.SOURCE_GAP||0);
+const percent=o=>((o.MATCHED||0)*100/total(o)).toFixed(1)+'%';
+const colors=['#148675','#648dc9','#e5a045','#b35645'];
+const labels=['Matched','Waiting','Source gap','Review'];
+const actions={
+NO_ORDER:['Missing order','Trace source order'],
+EVENT_CONFLICT:['Conflicting event ID','Compare event payloads'],
+NO_GATEWAY:['Missing gateway event','Check gateway export'],
+MULTIPLE_CAPTURES:['Multiple captures','Verify capture IDs'],
+GROSS_MISMATCH:['Gross mismatch','Check order and gateway'],
+REFUND_MISMATCH:['Refund mismatch','Verify refund record'],
+SOURCE_GAP:['Source gap','Recover verified file'],
+WAITING:['Within deadline','Recheck at due time'],
+OVERDUE:['Overdue','Investigate settlement'],
+MULTIPLE_SETTLEMENTS:['Multiple settlements','Check bank references'],
+NET_MISMATCH:['Net mismatch','Review fees and refunds']
+};
+const date=t=>t.slice(0,10)+' '+t.slice(11,16);
+$('stamp').textContent='As of '+date(last.as_of)+' UTC  ·  '+num(total(s))+' transaction IDs';
+if(runs.length>1 && last.result_hash===runs.at(-2).result_hash && last.as_of===runs.at(-2).as_of && !last.loaded)
+ $('verified').innerHTML='<span class="badge">✓ Replay verified</span>';
+const stats=[['Matched',s.MATCHED||0,percent(s)+' of all IDs','#087b68'],
+['Needs review',review(s),'Unresolved exceptions','#a04936'],
+['Waiting',s.WAITING||0,'Within settlement window','#345d9f'],
+['Repeat events',last.duplicates,'Exact copies excluded','#142e35']];
+$('stats').innerHTML=stats.map(([k,v,d,c])=>'<article><div class="label">'+k+'</div><div class="num" style="color:'+c+'">'+num(v)+'</div><small>'+d+'</small></article>').join('');
+$('key').innerHTML=labels.map((l,i)=>'<span style="--color:'+colors[i]+'">'+l+'</span>').join('');
+for(const [index,r] of runs.entries()){
+ const o=r.summary, counts=[o.MATCHED||0,o.WAITING||0,o.SOURCE_GAP||0,review(o)];
+ const name=!r.repair?'Inspect':!r.loaded&&index&&r.as_of===runs[index-1].as_of?'Replay':data.actions.some(a=>a.run===r.run&&a.action==='RESTORED')?'Recovery':'Recheck';
+ const bar=counts.map((n,i)=>'<div style="width:'+n*100/total(o)+'%;background:'+colors[i]+'" title="'+labels[i]+': '+num(n)+'"></div>').join('');
+ $('bars').insertAdjacentHTML('beforeend','<div class="line"><span>'+r.run+' · '+name+'</span><div class="bar" role="img" aria-label="'+counts.map((c,i)=>labels[i]+' '+c).join(', ')+'">'+bar+'</div><b>'+percent(o)+'</b></div>');
+}
+const moved=(a,b)=>data.moves.filter(m=>m.previous===a&&m.current===b).reduce((n,m)=>n+m.n,0);
+const notes=[];
+if(moved('SOURCE_GAP','MATCHED'))notes.push('<b>'+num(moved('SOURCE_GAP','MATCHED'))+'</b> matched after recovery');
+if(moved('SOURCE_GAP','OVERDUE'))notes.push('<b>'+num(moved('SOURCE_GAP','OVERDUE'))+'</b> confirmed overdue');
+if(moved('WAITING','MATCHED'))notes.push('<b>'+num(moved('WAITING','MATCHED'))+'</b> matched on recheck');
+if(s.SOURCE_GAP)notes.push(num(s.SOURCE_GAP)+' still affected by unavailable sources');
+$('changes').innerHTML=notes.join(' &nbsp; · &nbsp; ')||'Percentages show the share of matching transaction IDs.';
+const full=total(s)-(s.MATCHED||0);
+$('caption').textContent=preview.length===full?num(full)+' open cases':'Sample of '+num(preview.length)+' of '+num(full)+' cases (up to 100 per reason)';
+for(const k of Object.keys(s).filter(k=>k!=='MATCHED').sort())$('filter').add(new Option(actions[k][0]+' ('+num(s[k])+')',k));
+let page=0;
+function row(target,values){
+ const tr=document.createElement('tr');
+ values.forEach((v,i)=>{const td=document.createElement('td');td.textContent=v;
+ if(target==='body'&&(i===2||i===3))td.className='money';tr.append(td)});
+ $(target).append(tr);
+}
+function display(){
+ const q=$('search').value.toUpperCase().trim();
+ const f=preview.filter(r=>(!$('filter').value||r.status===$('filter').value)&&r.txn.includes(q));
+ $('body').replaceChildren();
+ for(const r of f.slice(page*8,page*8+8))row('body',[r.txn,actions[r.status][0],money(r.expected),money(r.received),actions[r.status][1]]);
+ $('range').textContent=f.length?(page*8+1)+'–'+Math.min(page*8+8,f.length)+' of '+num(f.length):'No matching cases';
+ $('prev').disabled=!page;$('next').disabled=page*8+8>=f.length;
+}
+$('filter').onchange=$('search').oninput=()=>{page=0;display()};
+$('prev').onclick=()=>{page--;display()};$('next').onclick=()=>{page++;display()};
+for(const a of data.actions)row('events',[a.run,a.name,a.action,a.details]);
+for(const r of runs)row('runs',[r.run,date(r.as_of),r.repair?'Enabled':'Off',r.loaded,r.result_hash]);
+for(const t of ['queue','audit'])$(t+'Tab').onclick=()=>{
+ for(const k of ['queue','audit']){$(k).hidden=t!==k;$(k+'Tab').classList.toggle('active',t===k)}
+};
+display();
+</script>
+</html>
