@@ -1,0 +1,139 @@
+{
+  "seed": 42,
+  "inputs": {
+    "bank_00.csv": 49000,
+    "bank_01.csv": 49000,
+    "bank_02.csv": 49000,
+    "bank_03.csv": 49000,
+    "bank_04.csv": 49000,
+    "bank_05.csv": 49000,
+    "bank_06.csv": 49000,
+    "bank_07.csv": 49000,
+    "bank_08.csv": 49000,
+    "bank_09.csv": 49000,
+    "bank_10.csv": 49000,
+    "bank_11.csv": 51000,
+    "bank_12.csv": 51000,
+    "bank_13.csv": 51000,
+    "bank_14.csv": 51000,
+    "bank_15.csv": 51000,
+    "bank_16.csv": 49000,
+    "bank_17.csv": 49000,
+    "bank_18.csv": 49000,
+    "bank_19.csv": 49000,
+    "gateway.jsonl": 1075539,
+    "late.csv": 5000,
+    "orders.csv": 999000
+  },
+  "runs": [
+    {
+      "run": 1,
+      "as_of": "2026-01-10T12:00:00Z",
+      "repair": 0,
+      "result_hash": "d83eb0ca05502581347433ac779549316e446f06f92f0e9bf201f8a295833f7f",
+      "summary": {
+        "EVENT_CONFLICT": 2000,
+        "GROSS_MISMATCH": 2000,
+        "MATCHED": 861000,
+        "MULTIPLE_CAPTURES": 2000,
+        "MULTIPLE_SETTLEMENTS": 5000,
+        "NET_MISMATCH": 10000,
+        "NO_GATEWAY": 4000,
+        "NO_ORDER": 1000,
+        "OVERDUE": 4000,
+        "REFUND_MISMATCH": 2000,
+        "SOURCE_GAP": 98000,
+        "WAITING": 9000
+      },
+      "planned": 22,
+      "loaded": 20,
+      "duplicates": 76539
+    },
+    {
+      "run": 2,
+      "as_of": "2026-01-10T12:00:00Z",
+      "repair": 1,
+      "result_hash": "5b32116b124b486630b73d6269dd4ed60e8ae75c3447fd852e96ebfb96ad40fe",
+      "summary": {
+        "EVENT_CONFLICT": 2000,
+        "GROSS_MISMATCH": 2000,
+        "MATCHED": 957000,
+        "MULTIPLE_CAPTURES": 2000,
+        "MULTIPLE_SETTLEMENTS": 5000,
+        "NET_MISMATCH": 10000,
+        "NO_GATEWAY": 4000,
+        "NO_ORDER": 1000,
+        "OVERDUE": 6000,
+        "REFUND_MISMATCH": 2000,
+        "WAITING": 9000
+      },
+      "planned": 22,
+      "loaded": 2,
+      "duplicates": 76539
+    },
+    {
+      "run": 3,
+      "as_of": "2026-01-10T18:00:00Z",
+      "repair": 1,
+      "result_hash": "4a3b9688554898249881b1ade3ad620fc25c11e61ba19db38b2e99149e59fc82",
+      "summary": {
+        "EVENT_CONFLICT": 2000,
+        "GROSS_MISMATCH": 2000,
+        "MATCHED": 962000,
+        "MULTIPLE_CAPTURES": 2000,
+        "MULTIPLE_SETTLEMENTS": 5000,
+        "NET_MISMATCH": 10000,
+        "NO_GATEWAY": 4000,
+        "NO_ORDER": 1000,
+        "OVERDUE": 6000,
+        "REFUND_MISMATCH": 2000,
+        "WAITING": 4000
+      },
+      "planned": 23,
+      "loaded": 1,
+      "duplicates": 76539
+    },
+    {
+      "run": 4,
+      "as_of": "2026-01-10T18:00:00Z",
+      "repair": 1,
+      "result_hash": "4a3b9688554898249881b1ade3ad620fc25c11e61ba19db38b2e99149e59fc82",
+      "summary": {
+        "EVENT_CONFLICT": 2000,
+        "GROSS_MISMATCH": 2000,
+        "MATCHED": 962000,
+        "MULTIPLE_CAPTURES": 2000,
+        "MULTIPLE_SETTLEMENTS": 5000,
+        "NET_MISMATCH": 10000,
+        "NO_GATEWAY": 4000,
+        "NO_ORDER": 1000,
+        "OVERDUE": 6000,
+        "REFUND_MISMATCH": 2000,
+        "WAITING": 4000
+      },
+      "planned": 23,
+      "loaded": 0,
+      "duplicates": 76539
+    }
+  ],
+  "changes": [
+    {
+      "run": 2,
+      "previous": "SOURCE_GAP",
+      "current": "MATCHED",
+      "ids": 96000
+    },
+    {
+      "run": 2,
+      "previous": "SOURCE_GAP",
+      "current": "OVERDUE",
+      "ids": 2000
+    },
+    {
+      "run": 3,
+      "previous": "WAITING",
+      "current": "MATCHED",
+      "ids": 5000
+    }
+  ]
+}
