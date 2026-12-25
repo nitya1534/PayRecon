@@ -1,0 +1,37 @@
+name: payrecon
+
+services:
+  merchant-db:
+    image: postgres:16
+    container_name: payrecon-merchant
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_DB: ${MERCHANT_DB:?Required}
+      POSTGRES_USER: ${MERCHANT_USER:?Required}
+      POSTGRES_PASSWORD: ${MERCHANT_PASSWORD:?Required}
+
+    ports:
+      - "127.0.0.1:5433:5432"
+
+    volumes:
+      - merchant_data:/var/lib/postgresql/data
+
+    networks:
+      - payrecon_network
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+volumes:
+  merchant_data:
+
+networks:
+  payrecon_network:
+    driver: bridge
