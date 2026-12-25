@@ -28,9 +28,38 @@ services:
       timeout: 5s
       retries: 5
       start_period: 15s
+  gateway-db:
+    image: postgres:16
+    container_name: payrecon-gateway
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_DB: ${GATEWAY_DB:?Required}
+      POSTGRES_USER: ${GATEWAY_USER:?Required}
+      POSTGRES_PASSWORD: ${GATEWAY_PASSWORD:?Required}
+
+    ports:
+      - "127.0.0.1:5434:5432"
+
+    volumes:
+      - gateway_data:/var/lib/postgresql/data
+
+    networks:
+      - payrecon_network
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+      
 
 volumes:
   merchant_data:
+  gateway_data:
 
 networks:
   payrecon_network:
