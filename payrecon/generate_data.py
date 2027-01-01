@@ -1,19 +1,24 @@
 """Generate synthetic merchant, gateway and bank data with known failures."""
 import argparse
 import csv
+import hashlib
+import json
 import random
+import shutil
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from psycopg.types.json import Jsonb
 
-from db import connect
+from payrecon.db import connect
 
-OUTPUT = Path(__file__).resolve().parents[1] / "data" / "generated"
+DATA = Path(__file__).resolve().parents[1] / "data"
+OUTPUT = DATA / "generated"
+ARCHIVE = DATA / "archive"
 
 # scenario: (share of transactions, expected reconciliation status)
 SCENARIOS = {
-    "clean": (0.77, "MATCHED"),
+    "clean": (0.765, "MATCHED"),
     "retry_then_success": (0.04, "MATCHED"),
     "duplicate_event": (0.03, "MATCHED"),
     "late_event": (0.02, "MATCHED"),
@@ -27,6 +32,7 @@ SCENARIOS = {
     "multiple_settlements": (0.01, "MULTIPLE_SETTLEMENTS"),
     "event_conflict": (0.005, "EVENT_CONFLICT"),
     "no_gateway": (0.005, "NO_GATEWAY"),
+    "no_order": (0.005, "NO_ORDER"),
 }
 METHODS = ["UPI", "CREDIT_CARD", "DEBIT_CARD", "NET_BANKING", "WALLET"]
 CITIES = ["Raipur", "Bengaluru", "Mumbai", "Pune", "Delhi", "Hyderabad"]
@@ -47,7 +53,7 @@ def lookup(conn, query):
     return dict(conn.execute(query).fetchall())
 
 
-def prepare(merchant, gateway, reset):
+def prepare(merchant, gateway, warehouse, reset):
     if reset:
         merchant.execute(
             "TRUNCATE merchant.refunds, merchant.orders, merchant.customers, "
@@ -56,6 +62,21 @@ def prepare(merchant, gateway, reset):
         gateway.execute(
             "TRUNCATE gateway.gateway_refunds, gateway.payment_events, "
             "gateway.payment_attempts RESTART IDENTITY"
+        )
+        warehouse.execute(
+            "TRUNCATE "
+            "audit.recovery_log, audit.reconciliation_history, "
+            "audit.watermarks, audit.pipeline_runs, "
+            "gold.fact_reconciliation, gold.dim_merchant, "
+            "silver.quarantine, silver.bank_settlements, "
+            "silver.gateway_refunds, silver.payment_events, "
+            "silver.payment_attempts, silver.merchant_refunds, "
+            "silver.orders, silver.merchants, silver.customers, "
+            "bronze.raw_bank_settlements, bronze.raw_gateway_refunds, "
+            "bronze.raw_payment_events, bronze.raw_payment_attempts, "
+            "bronze.raw_merchant_refunds, bronze.raw_orders, "
+            "bronze.raw_merchants, bronze.raw_customers "
+            "RESTART IDENTITY"
         )
         return
     for conn, table in [
@@ -73,7 +94,7 @@ def main():
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument(
         "--reset", action="store_true",
-        help="DELETE all merchant and gateway rows first",
+        help="TRUNCATE merchant, gateway, and warehouse runtime tables first",
     )
     args = parser.parse_args()
     if args.orders < 200:
@@ -89,8 +110,10 @@ def main():
     scenarios += ["clean"] * (args.orders - len(scenarios))
     rng.shuffle(scenarios)
 
-    with connect("merchant") as merchant, connect("gateway") as gateway:
-        prepare(merchant, gateway, args.reset)
+    with connect("merchant") as merchant, \
+         connect("gateway") as gateway, \
+         connect("warehouse") as warehouse:
+        prepare(merchant, gateway, warehouse, args.reset)
 
         insert(merchant, "merchant.customers", ["customer_name", "email", "city"], [
             (f"Customer {i}", f"customer{i}@example.com", rng.choice(CITIES))
@@ -118,8 +141,9 @@ def main():
                 ordered = now - timedelta(hours=rng.randint(1, 12))
             else:
                 ordered = now - timedelta(days=rng.randint(4, 30))
-            orders.append((txn, rng.choice(customers), merchant_id, gross, fee,
-                           "CONFIRMED", ordered, ordered + timedelta(days=2)))
+            if scenario != "no_order":
+                orders.append((txn, rng.choice(customers), merchant_id, gross, fee,
+                               "CONFIRMED", ordered, ordered + timedelta(days=2)))
             records.append((txn, scenario, gross, fee, ordered))
 
         insert(merchant, "merchant.orders", [
@@ -206,22 +230,38 @@ def main():
             for ref, pay, amt, when in planned_refunds])
 
         OUTPUT.mkdir(parents=True, exist_ok=True)
-        with open(OUTPUT / "bank_settlements.csv", "w", newline="") as file:
+        bank_path = OUTPUT / "bank_settlements.csv"
+        with open(bank_path, "w", newline="") as file:
             writer = csv.writer(file)
             writer.writerow(["settlement_reference", "transaction_id",
                              "net_amount_paise", "currency", "settlement_date"])
             writer.writerows(settlements)
+        bank_sha256 = hashlib.sha256(bank_path.read_bytes()).hexdigest()
+        ARCHIVE.mkdir(parents=True, exist_ok=True)
+        archive_path = ARCHIVE / f"{bank_sha256}.csv"
+        if not archive_path.exists():
+            shutil.copyfile(bank_path, archive_path)
+        (OUTPUT / "manifest.json").write_text(
+            json.dumps({
+                "file": bank_path.name,
+                "sha256": bank_sha256,
+                "rows": len(settlements),
+            }, indent=2) + "\n",
+            encoding="utf-8",
+        )
         with open(OUTPUT / "expected_outcomes.csv", "w", newline="") as file:
             writer = csv.writer(file)
             writer.writerow(["transaction_id", "scenario", "expected_status"])
             writer.writerows(
                 (r[0], r[1], SCENARIOS[r[1]][1]) for r in records)
 
+    print(f"transactions: {len(records)}")
     print(f"orders: {len(orders)}")
     print(f"payment attempts: {len(attempts)}")
     print(f"event deliveries: {len(planned_events)}")
     print(f"merchant refunds: {len(merchant_refunds)}")
     print(f"bank settlements: {len(settlements)}")
+    print(f"manifest sha256: {bank_sha256}")
 
 
 if __name__ == "__main__":
