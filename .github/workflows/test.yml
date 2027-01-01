@@ -2,8 +2,9 @@ name: Test PayRecon
 on: [push, pull_request]
 permissions:
   contents: read
+
 jobs:
-  test:
+  v2-sqlite:
     strategy:
       matrix:
         os: [ubuntu-latest, windows-latest]
@@ -17,3 +18,79 @@ jobs:
       - run: python -m unittest discover -s tests -v
       - run: python main.py demo --out runs/demo
       - run: python main.py trace runs/demo TX-0000019
+
+  v3-postgres:
+    runs-on: ubuntu-latest
+    services:
+      merchant-db:
+        image: postgres:16
+        env:
+          POSTGRES_DB: merchant_db
+          POSTGRES_USER: merchant_user
+          POSTGRES_PASSWORD: ci_merchant_password
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U merchant_user -d merchant_db"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      gateway-db:
+        image: postgres:16
+        env:
+          POSTGRES_DB: gateway_db
+          POSTGRES_USER: gateway_user
+          POSTGRES_PASSWORD: ci_gateway_password
+        ports:
+          - 5434:5432
+        options: >-
+          --health-cmd "pg_isready -U gateway_user -d gateway_db"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      warehouse-db:
+        image: postgres:16
+        env:
+          POSTGRES_DB: reconciliation_db
+          POSTGRES_USER: warehouse_user
+          POSTGRES_PASSWORD: ci_warehouse_password
+        ports:
+          - 5435:5432
+        options: >-
+          --health-cmd "pg_isready -U warehouse_user -d reconciliation_db"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      MERCHANT_DB: merchant_db
+      MERCHANT_USER: merchant_user
+      MERCHANT_PASSWORD: ci_merchant_password
+      GATEWAY_DB: gateway_db
+      GATEWAY_USER: gateway_user
+      GATEWAY_PASSWORD: ci_gateway_password
+      WAREHOUSE_DB: reconciliation_db
+      WAREHOUSE_USER: warehouse_user
+      WAREHOUSE_PASSWORD: ci_warehouse_password
+      PAYRECON_TEST_PG: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements-v3.txt
+      - name: Apply PostgreSQL schemas twice (verify idempotency)
+        env:
+          PGHOST: 127.0.0.1
+        run: |
+          for run in 1 2; do
+            PGPORT=5433 PGUSER="$MERCHANT_USER" PGPASSWORD="$MERCHANT_PASSWORD" PGDATABASE="$MERCHANT_DB" \
+              psql -v ON_ERROR_STOP=1 -f sql/postgres/01_merchant_schema.sql
+            PGPORT=5434 PGUSER="$GATEWAY_USER" PGPASSWORD="$GATEWAY_PASSWORD" PGDATABASE="$GATEWAY_DB" \
+              psql -v ON_ERROR_STOP=1 -f sql/postgres/02_gateway_schema.sql
+            for f in 03_bronze_schema.sql 04_silver_schema.sql 05_gold_schema.sql 06_audit_schema.sql; do
+              PGPORT=5435 PGUSER="$WAREHOUSE_USER" PGPASSWORD="$WAREHOUSE_PASSWORD" PGDATABASE="$WAREHOUSE_DB" \
+                psql -v ON_ERROR_STOP=1 -f "sql/postgres/$f"
+            done
+          done
+      - name: Run V3 PostgreSQL integration tests
+        run: python -m unittest tests.test_v3_postgres -v
