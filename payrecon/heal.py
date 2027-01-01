@@ -3,17 +3,18 @@ import subprocess
 import sys
 import time
 import uuid
-from pathlib import Path
 
-from db import connect
+from payrecon.db import connect
 
-HERE = Path(__file__).resolve().parent
 ATTEMPTS = 3
 
 
-def script(name):
-    """Run another pipeline step and report whether it succeeded."""
-    return subprocess.run([sys.executable, str(HERE / name)]).returncode == 0
+def script(module, args=None):
+    """Run another pipeline module and report whether it succeeded."""
+    cmd = [sys.executable, "-m", f"payrecon.{module}"]
+    if args:
+        cmd.extend(args)
+    return subprocess.run(cmd).returncode == 0
 
 
 def failed_sources(warehouse):
@@ -62,7 +63,7 @@ def main():
 
         for attempt in range(1, ATTEMPTS + 1):
             print(f"retry {attempt} of {ATTEMPTS}", flush=True)
-            if script("ingest_bronze.py"):
+            if script("ingest_bronze"):
                 break
             outcome = "RETRY" if attempt < ATTEMPTS else "FAILED"
             for source in sources:
@@ -71,28 +72,31 @@ def main():
                 time.sleep(2 ** attempt)  # wait 2s, then 4s
         else:
             # Still broken: mark the affected payments as SOURCE_GAP.
-            script("reconcile.py")
+            script("reconcile")
             finish(warehouse, run_id, "FAILED", "Retries exhausted")
             print("NOT healed: fix the source, then run this again")
             return 1
 
         for source in sources:
             log(warehouse, run_id, source, attempt, "RECOVERED")
-        if not (script("bronze_to_silver.py") and script("reconcile.py")):
+        if not (script("bronze_to_silver") and script("reconcile")):
             finish(warehouse, run_id, "FAILED", "Downstream step failed")
             return 1
-        recovered = warehouse.execute(
-            """INSERT INTO audit.recovery_log
-                 (run_id, transaction_id, source_name, issue_code,
-                  action_taken, attempt_number, outcome, details)
-               SELECT %s, transaction_id, 'raw_bank_settlements',
-                 'SOURCE_GAP', 'RECONCILED_AFTER_RELOAD', %s, 'RECOVERED',
-                 jsonb_build_object('new_status', new_status)
-               FROM audit.reconciliation_history
-               WHERE old_status = 'SOURCE_GAP' AND changed_at >= %s""",
-            (run_id, attempt, started)).rowcount
+        if "raw_bank_settlements" in sources:
+            recovered = warehouse.execute(
+                """INSERT INTO audit.recovery_log
+                     (run_id, transaction_id, source_name, issue_code,
+                      action_taken, attempt_number, outcome, details)
+                   SELECT %s, transaction_id, 'raw_bank_settlements',
+                     'SOURCE_GAP', 'RECONCILED_AFTER_RELOAD', %s, 'RECOVERED',
+                     jsonb_build_object('new_status', new_status)
+                   FROM audit.reconciliation_history
+                   WHERE old_status = 'SOURCE_GAP' AND changed_at >= %s""",
+                (run_id, attempt, started)).rowcount
+            print(f"healed: {recovered} transactions left SOURCE_GAP")
+        else:
+            print(f"healed: {', '.join(sources)} reloaded")
         finish(warehouse, run_id, "SUCCESS")
-        print(f"healed: {recovered} transactions left SOURCE_GAP")
         return 0
 
 

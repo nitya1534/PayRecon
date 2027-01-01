@@ -5,15 +5,18 @@ import hashlib
 import json
 import shutil
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from psycopg.types.json import Jsonb
 
-from db import connect
+from payrecon.db import connect
 
 DATA = Path(__file__).resolve().parents[1] / "data"
-BANK_FILE = DATA / "generated" / "bank_settlements.csv"
+GENERATED = DATA / "generated"
+BANK_FILE = GENERATED / "bank_settlements.csv"
+MANIFEST_FILE = GENERATED / "manifest.json"
+ARCHIVE_DIR = DATA / "archive"
 # Re-read a little before the watermark so late commits are not missed.
 # The Bronze unique constraint discards rows that were already loaded.
 TIME_OVERLAP = timedelta(minutes=5)
@@ -51,19 +54,98 @@ def extract(source, name, watermark):
     return source.execute(query + f" ORDER BY t.{id_col}", params).fetchall()
 
 
-def read_bank_file():
-    content = BANK_FILE.read_bytes()
-    # Keep an exact copy of every distinct file for recovery.
-    archive = DATA / "archive" / f"{hashlib.sha256(content).hexdigest()}.csv"
+def sha256_bytes(content):
+    return hashlib.sha256(content).hexdigest()
+
+
+def load_expected_bank_digest():
+    if not MANIFEST_FILE.exists():
+        raise FileNotFoundError(
+            f"Missing {MANIFEST_FILE}. Run python -m payrecon.generate_data first."
+        )
+    manifest = json.loads(MANIFEST_FILE.read_text(encoding="utf-8"))
+    expected = manifest.get("sha256")
+    if not isinstance(expected, str) or len(expected) != 64:
+        raise ValueError(f"Invalid manifest SHA-256 in {MANIFEST_FILE}")
+    return expected.lower()
+
+
+def parse_bank_csv(content):
+    text = content.decode("utf-8")
+    return [
+        (row["settlement_reference"],
+         datetime.fromisoformat(row["settlement_date"]), row)
+        for row in csv.DictReader(text.splitlines())
+    ]
+
+
+def read_bank_file(events):
+    """Verify bank file against manifest SHA-256 and restore from archive if needed."""
+    expected = load_expected_bank_digest()
+    issue_code = None
+    actual = None
+
+    if BANK_FILE.exists():
+        content = BANK_FILE.read_bytes()
+        actual = sha256_bytes(content)
+        if actual == expected:
+            return parse_bank_csv(content)
+        issue_code = "CHECKSUM_MISMATCH"
+        events.append((
+            "raw_bank_settlements", issue_code, "REJECTED_INBOX_FILE", 1, "RETRY",
+            {"file": BANK_FILE.name, "expected_sha256": expected, "actual_sha256": actual},
+        ))
+    else:
+        issue_code = "MISSING_FILE"
+        events.append((
+            "raw_bank_settlements", issue_code, "REJECTED_INBOX_FILE", 1, "RETRY",
+            {"file": BANK_FILE.name, "expected_sha256": expected, "actual_sha256": None},
+        ))
+
+    archive = ARCHIVE_DIR / f"{expected}.csv"
     if not archive.exists():
-        archive.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(BANK_FILE, archive)
-    with open(archive, newline="") as file:
-        return [
-            (row["settlement_reference"],
-             datetime.fromisoformat(row["settlement_date"]), row)
-            for row in csv.DictReader(file)
-        ]
+        events.append((
+            "raw_bank_settlements", issue_code, "ARCHIVE_CHECK_FAILED", 1, "FAILED",
+            {"file": BANK_FILE.name, "expected_sha256": expected, "reason": "Archive copy missing"},
+        ))
+        raise FileNotFoundError(
+            f"Bank file {issue_code} and verified archive copy not found: {archive}"
+        )
+
+    archived_content = archive.read_bytes()
+    archived_sha = sha256_bytes(archived_content)
+    if archived_sha != expected:
+        events.append((
+            "raw_bank_settlements", "ARCHIVE_CORRUPT", "ARCHIVE_CHECK_FAILED", 1, "FAILED",
+            {"file": archive.name, "expected_sha256": expected, "actual_sha256": archived_sha},
+        ))
+        raise ValueError(
+            f"Archived bank file checksum mismatch: expected {expected}, got {archived_sha}"
+        )
+
+    # Restore atomically so the inbox holds the verified file again.
+    BANK_FILE.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = BANK_FILE.with_suffix(".csv.tmp")
+    shutil.copyfile(archive, tmp_path)
+    tmp_path.replace(BANK_FILE)
+    events.append((
+        "raw_bank_settlements", issue_code, "RESTORED_FROM_ARCHIVE", 1, "RECOVERED",
+        {"file": BANK_FILE.name, "sha256": expected, "archive": archive.name},
+    ))
+    print(f"raw_bank_settlements   recovered from verified archive ({expected[:12]}...)")
+    return parse_bank_csv(archived_content)
+
+
+def log_recovery_events(warehouse, run_id, events):
+    for source_name, issue_code, action_taken, attempt_no, outcome, details in events:
+        warehouse.execute(
+            """INSERT INTO audit.recovery_log
+                 (run_id, source_name, issue_code, action_taken,
+                  attempt_number, outcome, details)
+               VALUES (%s, %s, %s, %s, %s, %s, %s)""",
+            (run_id, source_name, issue_code, action_taken,
+             attempt_no, outcome, Jsonb(details)),
+        )
 
 
 def load(warehouse, name, system, rows, batch_id, source_file=None):
@@ -90,6 +172,7 @@ def load(warehouse, name, system, rows, batch_id, source_file=None):
 def run(warehouse, name, system, batch_id, fetch, source_file=None):
     pipeline = "bronze_ingestion"
     run_id = uuid.uuid4()
+    events = []
     warehouse.execute(
         """INSERT INTO audit.pipeline_runs (run_id, pipeline_name, batch_id)
            VALUES (%s, %s, %s)""",
@@ -103,7 +186,7 @@ def run(warehouse, name, system, batch_id, fetch, source_file=None):
                    WHERE pipeline_name = %s AND source_name = %s""",
                 (pipeline, name),
             ).fetchone()
-            rows = fetch(watermark)
+            rows = fetch(watermark, events)
             written = load(warehouse, name, system, rows, batch_id, source_file)
             if rows and source_file is None:
                 by_id = SOURCES[name][4] == "id"
@@ -123,6 +206,7 @@ def run(warehouse, name, system, batch_id, fetch, source_file=None):
                 (len(rows), written, run_id),
             )
     except Exception as error:
+        log_recovery_events(warehouse, run_id, events)
         warehouse.execute(
             """UPDATE audit.pipeline_runs SET status = 'FAILED',
                  finished_at = clock_timestamp(), error_message = %s
@@ -130,6 +214,7 @@ def run(warehouse, name, system, batch_id, fetch, source_file=None):
             (str(error), run_id),
         )
         raise
+    log_recovery_events(warehouse, run_id, events)
     print(f"{name:<22} read {len(rows):>6}  written {written:>6}")
 
 
@@ -139,6 +224,7 @@ def main():
                         help="ignore watermarks and re-read everything")
     args = parser.parse_args()
     batch_id = uuid.uuid4()
+    failed = []
 
     with connect("warehouse") as warehouse, \
          connect("merchant") as merchant, connect("gateway") as gateway:
@@ -150,12 +236,24 @@ def main():
 
         for name, config in SOURCES.items():
             system = config[0]
-            run(warehouse, name, system, batch_id,
-                lambda mark: extract(
-                    sources[system], name, None if args.full else mark))
+            try:
+                run(warehouse, name, system, batch_id,
+                    lambda mark, _events, s=system, n=name: extract(
+                        sources[s], n, None if args.full else mark))
+            except Exception as error:
+                failed.append(name)
+                print(f"{name:<22} FAILED: {error}")
 
-        run(warehouse, "raw_bank_settlements", "bank", batch_id,
-            lambda mark: read_bank_file(), source_file=BANK_FILE.name)
+        try:
+            run(warehouse, "raw_bank_settlements", "bank", batch_id,
+                lambda _mark, events: read_bank_file(events),
+                source_file=BANK_FILE.name)
+        except Exception as error:
+            failed.append("raw_bank_settlements")
+            print(f"{'raw_bank_settlements':<22} FAILED: {error}")
+
+    if failed:
+        raise SystemExit(f"Ingestion failed for: {', '.join(failed)}")
 
 
 if __name__ == "__main__":

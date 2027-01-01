@@ -1,15 +1,17 @@
 """Run the whole pipeline with one command and summarise the run."""
+import argparse
 import sys
 import uuid
 
-from db import connect
-from heal import finish, script
+from payrecon.db import connect
+from payrecon.heal import finish, script
 
 
-def run_steps():
-    if script("ingest_bronze.py"):
-        return script("bronze_to_silver.py") and script("reconcile.py")
-    return script("heal.py")  # retries, then runs the remaining steps
+def run_steps(full=False):
+    flags = ["--full"] if full else None
+    if script("ingest_bronze", flags):
+        return script("bronze_to_silver", flags) and script("reconcile", flags)
+    return script("heal")  # retries, then runs the remaining steps
 
 
 def summary(warehouse, since):
@@ -29,6 +31,10 @@ def summary(warehouse, since):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--full", action="store_true",
+                        help="ignore watermarks and rebuild Bronze, Silver, and Gold")
+    args = parser.parse_args()
     with connect("warehouse") as warehouse:
         warehouse.autocommit = True
         # Only one pipeline run at a time.
@@ -44,7 +50,7 @@ def main():
                  (run_id, pipeline_name, batch_id)
                VALUES (%s, 'pipeline', %s) RETURNING started_at""",
             (run_id, uuid.uuid4())).fetchone()[0]
-        ok = run_steps()
+        ok = run_steps(full=args.full)
         finish(warehouse, run_id, "SUCCESS" if ok else "FAILED",
                None if ok else "A pipeline step failed")
         summary(warehouse, started)
