@@ -6,7 +6,7 @@ CREATE SCHEMA IF NOT EXISTS gold;
 -- 1. DATE DIMENSION
 -- =====================================================
 
-CREATE TABLE gold.dim_date (
+CREATE TABLE IF NOT EXISTS gold.dim_date (
 
     date_key INTEGER PRIMARY KEY,
 
@@ -35,15 +35,15 @@ CREATE TABLE gold.dim_date (
 
 
 -- =====================================================
--- 2. MERCHANT DIMENSION
+-- 2. MERCHANT DIMENSION (SCD TYPE 2)
 -- =====================================================
 
-CREATE TABLE gold.dim_merchant (
+CREATE TABLE IF NOT EXISTS gold.dim_merchant (
 
     merchant_key BIGINT
         GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
 
-    merchant_id BIGINT NOT NULL UNIQUE,
+    merchant_id BIGINT NOT NULL,
 
     merchant_name VARCHAR(200) NOT NULL,
 
@@ -53,18 +53,65 @@ CREATE TABLE gold.dim_merchant (
 
     is_active BOOLEAN NOT NULL,
 
+    valid_from TIMESTAMPTZ NOT NULL
+        DEFAULT clock_timestamp(),
+
+    valid_to TIMESTAMPTZ,
+
+    is_current BOOLEAN NOT NULL DEFAULT TRUE,
+
     updated_at TIMESTAMPTZ NOT NULL
         DEFAULT clock_timestamp(),
 
-    CHECK (commission_rate BETWEEN 0 AND 100)
+    CHECK (commission_rate BETWEEN 0 AND 100),
+
+    CHECK (is_current = (valid_to IS NULL))
 );
+
+-- Idempotent in-place migration from earlier SCD Type 1 schema
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conrelid = 'gold.dim_merchant'::regclass
+          AND conname = 'dim_merchant_merchant_id_key'
+    ) THEN
+        ALTER TABLE gold.dim_merchant
+            DROP CONSTRAINT dim_merchant_merchant_id_key;
+    END IF;
+END $$;
+
+ALTER TABLE gold.dim_merchant
+    ADD COLUMN IF NOT EXISTS valid_from TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    ADD COLUMN IF NOT EXISTS valid_to TIMESTAMPTZ,
+    ADD COLUMN IF NOT EXISTS is_current BOOLEAN NOT NULL DEFAULT TRUE;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conrelid = 'gold.dim_merchant'::regclass
+          AND conname = 'chk_dim_merchant_current_period'
+    ) THEN
+        ALTER TABLE gold.dim_merchant
+            ADD CONSTRAINT chk_dim_merchant_current_period
+            CHECK (is_current = (valid_to IS NULL));
+    END IF;
+END $$;
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_dim_merchant_current
+ON gold.dim_merchant(merchant_id)
+WHERE is_current = TRUE;
+
+CREATE INDEX IF NOT EXISTS idx_dim_merchant_id
+ON gold.dim_merchant(merchant_id);
 
 
 -- =====================================================
 -- 3. PAYMENT METHOD DIMENSION
 -- =====================================================
 
-CREATE TABLE gold.dim_payment_method (
+CREATE TABLE IF NOT EXISTS gold.dim_payment_method (
 
     payment_method_key SMALLINT
         GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -79,7 +126,7 @@ CREATE TABLE gold.dim_payment_method (
 -- 4. RECONCILIATION STATUS DIMENSION
 -- =====================================================
 
-CREATE TABLE gold.dim_reconciliation_status (
+CREATE TABLE IF NOT EXISTS gold.dim_reconciliation_status (
 
     status_key SMALLINT
         GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -110,7 +157,7 @@ CREATE TABLE gold.dim_reconciliation_status (
 -- 5. RECONCILIATION FACT TABLE
 -- =====================================================
 
-CREATE TABLE gold.fact_reconciliation (
+CREATE TABLE IF NOT EXISTS gold.fact_reconciliation (
 
     reconciliation_key BIGINT
         GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -193,22 +240,22 @@ CREATE TABLE gold.fact_reconciliation (
 -- 6. PERFORMANCE INDEXES
 -- =====================================================
 
-CREATE INDEX idx_fact_date
+CREATE INDEX IF NOT EXISTS idx_fact_date
 ON gold.fact_reconciliation(date_key);
 
-CREATE INDEX idx_fact_merchant
+CREATE INDEX IF NOT EXISTS idx_fact_merchant
 ON gold.fact_reconciliation(merchant_key);
 
-CREATE INDEX idx_fact_status
+CREATE INDEX IF NOT EXISTS idx_fact_status
 ON gold.fact_reconciliation(status_key);
 
-CREATE INDEX idx_fact_payment_method
+CREATE INDEX IF NOT EXISTS idx_fact_payment_method
 ON gold.fact_reconciliation(payment_method_key);
 
-CREATE INDEX idx_fact_batch
+CREATE INDEX IF NOT EXISTS idx_fact_batch
 ON gold.fact_reconciliation(batch_id);
 
-CREATE INDEX idx_fact_recovered
+CREATE INDEX IF NOT EXISTS idx_fact_recovered
 ON gold.fact_reconciliation(reconciled_at)
 WHERE is_recovered = TRUE;
 
@@ -227,7 +274,8 @@ VALUES
     ('CREDIT_CARD', 'CARD'),
     ('DEBIT_CARD', 'CARD'),
     ('NET_BANKING', 'BANKING'),
-    ('WALLET', 'DIGITAL_WALLET');
+    ('WALLET', 'DIGITAL_WALLET')
+ON CONFLICT (payment_method) DO NOTHING;
 
 
 -- =====================================================
@@ -290,7 +338,8 @@ VALUES
 
 ('NET_MISMATCH',
  'Expected and received settlement amounts differ',
- 'HIGH', TRUE, FALSE);
+ 'HIGH', TRUE, FALSE)
+ON CONFLICT (status_code) DO NOTHING;
 
 
 -- =====================================================
@@ -333,14 +382,15 @@ FROM generate_series(
     TIMESTAMP '2020-01-01',
     TIMESTAMP '2035-12-31',
     INTERVAL '1 day'
-) AS dates(d);
+) AS dates(d)
+ON CONFLICT (date_key) DO NOTHING;
 
 
 -- =====================================================
 -- 10. OVERALL RECONCILIATION SUMMARY
 -- =====================================================
 
-CREATE VIEW gold.vw_reconciliation_summary AS
+CREATE OR REPLACE VIEW gold.vw_reconciliation_summary AS
 
 SELECT
 
@@ -403,7 +453,7 @@ JOIN gold.dim_reconciliation_status s
 -- 11. MERCHANT PERFORMANCE VIEW
 -- =====================================================
 
-CREATE VIEW gold.vw_merchant_performance AS
+CREATE OR REPLACE VIEW gold.vw_merchant_performance AS
 
 SELECT
 
@@ -462,7 +512,7 @@ GROUP BY
 -- 12. DAILY RECONCILIATION VIEW
 -- =====================================================
 
-CREATE VIEW gold.vw_daily_reconciliation AS
+CREATE OR REPLACE VIEW gold.vw_daily_reconciliation AS
 
 SELECT
 

@@ -6,7 +6,7 @@ CREATE SCHEMA IF NOT EXISTS silver;
 -- 1. CUSTOMERS
 -- =====================================================
 
-CREATE TABLE silver.customers (
+CREATE TABLE IF NOT EXISTS silver.customers (
 
     customer_id BIGINT PRIMARY KEY,
 
@@ -34,7 +34,7 @@ CREATE TABLE silver.customers (
 -- 2. MERCHANTS
 -- =====================================================
 
-CREATE TABLE silver.merchants (
+CREATE TABLE IF NOT EXISTS silver.merchants (
 
     merchant_id BIGINT PRIMARY KEY,
 
@@ -64,7 +64,7 @@ CREATE TABLE silver.merchants (
 -- 3. ORDERS
 -- =====================================================
 
-CREATE TABLE silver.orders (
+CREATE TABLE IF NOT EXISTS silver.orders (
 
     order_id BIGINT PRIMARY KEY,
 
@@ -122,7 +122,7 @@ CREATE TABLE silver.orders (
 -- 4. MERCHANT REFUNDS
 -- =====================================================
 
-CREATE TABLE silver.merchant_refunds (
+CREATE TABLE IF NOT EXISTS silver.merchant_refunds (
 
     refund_id BIGINT PRIMARY KEY,
 
@@ -162,7 +162,7 @@ CREATE TABLE silver.merchant_refunds (
 -- 5. PAYMENT ATTEMPTS
 -- =====================================================
 
-CREATE TABLE silver.payment_attempts (
+CREATE TABLE IF NOT EXISTS silver.payment_attempts (
 
     attempt_id BIGINT PRIMARY KEY,
 
@@ -235,7 +235,7 @@ CREATE TABLE silver.payment_attempts (
 -- 6. PAYMENT EVENTS
 -- =====================================================
 
-CREATE TABLE silver.payment_events (
+CREATE TABLE IF NOT EXISTS silver.payment_events (
 
     event_id VARCHAR(100) PRIMARY KEY,
 
@@ -282,7 +282,7 @@ CREATE TABLE silver.payment_events (
 -- 7. GATEWAY REFUNDS
 -- =====================================================
 
-CREATE TABLE silver.gateway_refunds (
+CREATE TABLE IF NOT EXISTS silver.gateway_refunds (
 
     refund_id BIGINT PRIMARY KEY,
 
@@ -326,7 +326,7 @@ CREATE TABLE silver.gateway_refunds (
 -- 8. BANK SETTLEMENTS
 -- =====================================================
 
-CREATE TABLE silver.bank_settlements (
+CREATE TABLE IF NOT EXISTS silver.bank_settlements (
 
     settlement_reference VARCHAR(100) PRIMARY KEY,
 
@@ -358,7 +358,7 @@ CREATE TABLE silver.bank_settlements (
 -- 9. QUARANTINE TABLE
 -- =====================================================
 
-CREATE TABLE silver.quarantine (
+CREATE TABLE IF NOT EXISTS silver.quarantine (
 
     quarantine_id BIGINT
         GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -422,39 +422,39 @@ CREATE TABLE silver.quarantine (
 -- 10. PERFORMANCE INDEXES
 -- =====================================================
 
-CREATE INDEX idx_silver_orders_customer
+CREATE INDEX IF NOT EXISTS idx_silver_orders_customer
 ON silver.orders(customer_id);
 
-CREATE INDEX idx_silver_orders_merchant
+CREATE INDEX IF NOT EXISTS idx_silver_orders_merchant
 ON silver.orders(merchant_id);
 
-CREATE INDEX idx_silver_orders_due
+CREATE INDEX IF NOT EXISTS idx_silver_orders_due
 ON silver.orders(settlement_due_at);
 
-CREATE INDEX idx_silver_merchant_refund_order
+CREATE INDEX IF NOT EXISTS idx_silver_merchant_refund_order
 ON silver.merchant_refunds(order_id);
 
-CREATE INDEX idx_silver_captured_payments
+CREATE INDEX IF NOT EXISTS idx_silver_captured_payments
 ON silver.payment_attempts(transaction_id)
 WHERE payment_status = 'CAPTURED';
 
-CREATE INDEX idx_silver_events_attempt
+CREATE INDEX IF NOT EXISTS idx_silver_events_attempt
 ON silver.payment_events(attempt_id, event_time);
 
-CREATE INDEX idx_silver_gateway_refund_attempt
+CREATE INDEX IF NOT EXISTS idx_silver_gateway_refund_attempt
 ON silver.gateway_refunds(attempt_id);
 
-CREATE INDEX idx_silver_gateway_refund_reference
+CREATE INDEX IF NOT EXISTS idx_silver_gateway_refund_reference
 ON silver.gateway_refunds(refund_reference);
 
-CREATE INDEX idx_silver_bank_transaction
+CREATE INDEX IF NOT EXISTS idx_silver_bank_transaction
 ON silver.bank_settlements(transaction_id);
 
-CREATE INDEX idx_silver_quarantine_open
+CREATE INDEX IF NOT EXISTS idx_silver_quarantine_open
 ON silver.quarantine(quarantined_at)
 WHERE resolution_status = 'OPEN';
 
-CREATE INDEX idx_silver_quarantine_batch
+CREATE INDEX IF NOT EXISTS idx_silver_quarantine_batch
 ON silver.quarantine(batch_id);
 
 COMMIT;

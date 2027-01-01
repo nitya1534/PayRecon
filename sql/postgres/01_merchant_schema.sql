@@ -4,7 +4,7 @@ CREATE SCHEMA IF NOT EXISTS merchant;
 
 -- Customer master table
 
-CREATE TABLE merchant.customers (
+CREATE TABLE IF NOT EXISTS merchant.customers (
     customer_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
 
     customer_name VARCHAR(150) NOT NULL,
@@ -23,7 +23,7 @@ CREATE TABLE merchant.customers (
 
 -- Merchant master table
 
-CREATE TABLE merchant.merchants (
+CREATE TABLE IF NOT EXISTS merchant.merchants (
     merchant_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
 
     merchant_name VARCHAR(200) NOT NULL,
@@ -48,7 +48,7 @@ CREATE TABLE merchant.merchants (
 
 -- Order transaction table
 
-CREATE TABLE merchant.orders (
+CREATE TABLE IF NOT EXISTS merchant.orders (
     order_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
 
     transaction_id VARCHAR(50) NOT NULL UNIQUE,
@@ -110,7 +110,7 @@ CREATE TABLE merchant.orders (
 
 -- Refund transaction table
 
-CREATE TABLE merchant.refunds (
+CREATE TABLE IF NOT EXISTS merchant.refunds (
     refund_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
 
     refund_reference VARCHAR(50) NOT NULL UNIQUE,
@@ -147,7 +147,7 @@ CREATE TABLE merchant.refunds (
 
 -- Automatically maintain update timestamps
 
-CREATE FUNCTION merchant.set_updated_at()
+CREATE OR REPLACE FUNCTION merchant.set_updated_at()
 RETURNS TRIGGER AS $$
 BEGIN
     NEW.updated_at = clock_timestamp();
@@ -156,21 +156,25 @@ END;
 $$ LANGUAGE plpgsql;
 
 
+DROP TRIGGER IF EXISTS trg_customers_updated ON merchant.customers;
 CREATE TRIGGER trg_customers_updated
 BEFORE UPDATE ON merchant.customers
 FOR EACH ROW
 EXECUTE FUNCTION merchant.set_updated_at();
 
+DROP TRIGGER IF EXISTS trg_merchants_updated ON merchant.merchants;
 CREATE TRIGGER trg_merchants_updated
 BEFORE UPDATE ON merchant.merchants
 FOR EACH ROW
 EXECUTE FUNCTION merchant.set_updated_at();
 
+DROP TRIGGER IF EXISTS trg_orders_updated ON merchant.orders;
 CREATE TRIGGER trg_orders_updated
 BEFORE UPDATE ON merchant.orders
 FOR EACH ROW
 EXECUTE FUNCTION merchant.set_updated_at();
 
+DROP TRIGGER IF EXISTS trg_refunds_updated ON merchant.refunds;
 CREATE TRIGGER trg_refunds_updated
 BEFORE UPDATE ON merchant.refunds
 FOR EACH ROW
@@ -179,22 +183,22 @@ EXECUTE FUNCTION merchant.set_updated_at();
 
 -- Performance indexes
 
-CREATE INDEX idx_orders_customer
+CREATE INDEX IF NOT EXISTS idx_orders_customer
 ON merchant.orders(customer_id);
 
-CREATE INDEX idx_orders_merchant
+CREATE INDEX IF NOT EXISTS idx_orders_merchant
 ON merchant.orders(merchant_id);
 
-CREATE INDEX idx_orders_updated
+CREATE INDEX IF NOT EXISTS idx_orders_updated
 ON merchant.orders(updated_at, order_id);
 
-CREATE INDEX idx_orders_settlement_due
+CREATE INDEX IF NOT EXISTS idx_orders_settlement_due
 ON merchant.orders(settlement_due_at);
 
-CREATE INDEX idx_refunds_order
+CREATE INDEX IF NOT EXISTS idx_refunds_order
 ON merchant.refunds(order_id);
 
-CREATE INDEX idx_refunds_updated
+CREATE INDEX IF NOT EXISTS idx_refunds_updated
 ON merchant.refunds(updated_at, refund_id);
 
 COMMIT;

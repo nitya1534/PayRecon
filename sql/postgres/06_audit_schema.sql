@@ -2,7 +2,7 @@ BEGIN;
 CREATE SCHEMA IF NOT EXISTS audit;
 
 -- One row per pipeline execution
-CREATE TABLE audit.pipeline_runs (
+CREATE TABLE IF NOT EXISTS audit.pipeline_runs (
     run_id         UUID PRIMARY KEY,
     pipeline_name  VARCHAR(100) NOT NULL,
     batch_id       UUID NOT NULL,
@@ -18,7 +18,7 @@ CREATE TABLE audit.pipeline_runs (
 );
 
 -- Last successfully processed position per source
-CREATE TABLE audit.watermarks (
+CREATE TABLE IF NOT EXISTS audit.watermarks (
     pipeline_name     VARCHAR(100) NOT NULL,
     source_name       VARCHAR(100) NOT NULL,
     last_updated_at   TIMESTAMPTZ NOT NULL,
@@ -28,7 +28,7 @@ CREATE TABLE audit.watermarks (
 );
 
 -- Recovery attempts and retry tracking
-CREATE TABLE audit.recovery_log (
+CREATE TABLE IF NOT EXISTS audit.recovery_log (
     recovery_id     BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     run_id          UUID NOT NULL REFERENCES audit.pipeline_runs(run_id),
     transaction_id  VARCHAR(50),
@@ -43,7 +43,7 @@ CREATE TABLE audit.recovery_log (
 );
 
 -- Every change in a transaction's reconciliation decision
-CREATE TABLE audit.reconciliation_history (
+CREATE TABLE IF NOT EXISTS audit.reconciliation_history (
     history_id      BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     run_id          UUID NOT NULL REFERENCES audit.pipeline_runs(run_id),
     transaction_id  VARCHAR(50) NOT NULL,
@@ -54,8 +54,8 @@ CREATE TABLE audit.reconciliation_history (
     changed_at      TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
 );
 
-CREATE INDEX idx_runs_status ON audit.pipeline_runs(status, started_at);
-CREATE INDEX idx_recovery_txn ON audit.recovery_log(transaction_id);
-CREATE INDEX idx_history_txn ON audit.reconciliation_history(transaction_id, changed_at);
+CREATE INDEX IF NOT EXISTS idx_runs_status ON audit.pipeline_runs(status, started_at);
+CREATE INDEX IF NOT EXISTS idx_recovery_txn ON audit.recovery_log(transaction_id);
+CREATE INDEX IF NOT EXISTS idx_history_txn ON audit.reconciliation_history(transaction_id, changed_at);
 
 COMMIT;

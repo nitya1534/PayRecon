@@ -6,7 +6,7 @@ CREATE SCHEMA IF NOT EXISTS bronze;
 -- 1. RAW CUSTOMERS
 -- =====================================================
 
-CREATE TABLE bronze.raw_customers (
+CREATE TABLE IF NOT EXISTS bronze.raw_customers (
 
     bronze_id BIGINT
         GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -61,7 +61,7 @@ CREATE TABLE bronze.raw_customers (
 -- 2. RAW MERCHANTS
 -- =====================================================
 
-CREATE TABLE bronze.raw_merchants (
+CREATE TABLE IF NOT EXISTS bronze.raw_merchants (
     LIKE bronze.raw_customers INCLUDING ALL
 );
 
@@ -70,7 +70,7 @@ CREATE TABLE bronze.raw_merchants (
 -- 3. RAW ORDERS
 -- =====================================================
 
-CREATE TABLE bronze.raw_orders (
+CREATE TABLE IF NOT EXISTS bronze.raw_orders (
     LIKE bronze.raw_customers INCLUDING ALL
 );
 
@@ -79,7 +79,7 @@ CREATE TABLE bronze.raw_orders (
 -- 4. RAW MERCHANT REFUNDS
 -- =====================================================
 
-CREATE TABLE bronze.raw_merchant_refunds (
+CREATE TABLE IF NOT EXISTS bronze.raw_merchant_refunds (
     LIKE bronze.raw_customers INCLUDING ALL
 );
 
@@ -88,7 +88,7 @@ CREATE TABLE bronze.raw_merchant_refunds (
 -- 5. RAW PAYMENT ATTEMPTS
 -- =====================================================
 
-CREATE TABLE bronze.raw_payment_attempts (
+CREATE TABLE IF NOT EXISTS bronze.raw_payment_attempts (
     LIKE bronze.raw_customers INCLUDING ALL
 );
 
@@ -97,7 +97,7 @@ CREATE TABLE bronze.raw_payment_attempts (
 -- 6. RAW PAYMENT EVENTS
 -- =====================================================
 
-CREATE TABLE bronze.raw_payment_events (
+CREATE TABLE IF NOT EXISTS bronze.raw_payment_events (
     LIKE bronze.raw_customers INCLUDING ALL
 );
 
@@ -106,7 +106,7 @@ CREATE TABLE bronze.raw_payment_events (
 -- 7. RAW GATEWAY REFUNDS
 -- =====================================================
 
-CREATE TABLE bronze.raw_gateway_refunds (
+CREATE TABLE IF NOT EXISTS bronze.raw_gateway_refunds (
     LIKE bronze.raw_customers INCLUDING ALL
 );
 
@@ -115,7 +115,7 @@ CREATE TABLE bronze.raw_gateway_refunds (
 -- 8. RAW BANK SETTLEMENTS
 -- =====================================================
 
-CREATE TABLE bronze.raw_bank_settlements (
+CREATE TABLE IF NOT EXISTS bronze.raw_bank_settlements (
     LIKE bronze.raw_customers INCLUDING ALL
 );
 
@@ -124,28 +124,28 @@ CREATE TABLE bronze.raw_bank_settlements (
 -- 9. BATCH LOOKUP INDEXES
 -- =====================================================
 
-CREATE INDEX idx_raw_customers_batch
+CREATE INDEX IF NOT EXISTS idx_raw_customers_batch
 ON bronze.raw_customers(batch_id);
 
-CREATE INDEX idx_raw_merchants_batch
+CREATE INDEX IF NOT EXISTS idx_raw_merchants_batch
 ON bronze.raw_merchants(batch_id);
 
-CREATE INDEX idx_raw_orders_batch
+CREATE INDEX IF NOT EXISTS idx_raw_orders_batch
 ON bronze.raw_orders(batch_id);
 
-CREATE INDEX idx_raw_merchant_refunds_batch
+CREATE INDEX IF NOT EXISTS idx_raw_merchant_refunds_batch
 ON bronze.raw_merchant_refunds(batch_id);
 
-CREATE INDEX idx_raw_payment_attempts_batch
+CREATE INDEX IF NOT EXISTS idx_raw_payment_attempts_batch
 ON bronze.raw_payment_attempts(batch_id);
 
-CREATE INDEX idx_raw_payment_events_batch
+CREATE INDEX IF NOT EXISTS idx_raw_payment_events_batch
 ON bronze.raw_payment_events(batch_id);
 
-CREATE INDEX idx_raw_gateway_refunds_batch
+CREATE INDEX IF NOT EXISTS idx_raw_gateway_refunds_batch
 ON bronze.raw_gateway_refunds(batch_id);
 
-CREATE INDEX idx_raw_bank_settlements_batch
+CREATE INDEX IF NOT EXISTS idx_raw_bank_settlements_batch
 ON bronze.raw_bank_settlements(batch_id);
 
 
@@ -153,28 +153,28 @@ ON bronze.raw_bank_settlements(batch_id);
 -- 10. INGESTION TIME INDEXES
 -- =====================================================
 
-CREATE INDEX idx_raw_customers_ingested
+CREATE INDEX IF NOT EXISTS idx_raw_customers_ingested
 ON bronze.raw_customers(ingested_at);
 
-CREATE INDEX idx_raw_merchants_ingested
+CREATE INDEX IF NOT EXISTS idx_raw_merchants_ingested
 ON bronze.raw_merchants(ingested_at);
 
-CREATE INDEX idx_raw_orders_ingested
+CREATE INDEX IF NOT EXISTS idx_raw_orders_ingested
 ON bronze.raw_orders(ingested_at);
 
-CREATE INDEX idx_raw_merchant_refunds_ingested
+CREATE INDEX IF NOT EXISTS idx_raw_merchant_refunds_ingested
 ON bronze.raw_merchant_refunds(ingested_at);
 
-CREATE INDEX idx_raw_payment_attempts_ingested
+CREATE INDEX IF NOT EXISTS idx_raw_payment_attempts_ingested
 ON bronze.raw_payment_attempts(ingested_at);
 
-CREATE INDEX idx_raw_payment_events_ingested
+CREATE INDEX IF NOT EXISTS idx_raw_payment_events_ingested
 ON bronze.raw_payment_events(ingested_at);
 
-CREATE INDEX idx_raw_gateway_refunds_ingested
+CREATE INDEX IF NOT EXISTS idx_raw_gateway_refunds_ingested
 ON bronze.raw_gateway_refunds(ingested_at);
 
-CREATE INDEX idx_raw_bank_settlements_ingested
+CREATE INDEX IF NOT EXISTS idx_raw_bank_settlements_ingested
 ON bronze.raw_bank_settlements(ingested_at);
 
 COMMIT;

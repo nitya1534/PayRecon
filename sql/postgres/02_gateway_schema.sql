@@ -6,7 +6,7 @@ CREATE SCHEMA IF NOT EXISTS gateway;
 -- 1. PAYMENT ATTEMPTS
 -- =====================================================
 
-CREATE TABLE gateway.payment_attempts (
+CREATE TABLE IF NOT EXISTS gateway.payment_attempts (
 
     attempt_id BIGINT
         GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -82,7 +82,7 @@ CREATE TABLE gateway.payment_attempts (
 -- 2. PAYMENT EVENT DELIVERIES
 -- =====================================================
 
-CREATE TABLE gateway.payment_events (
+CREATE TABLE IF NOT EXISTS gateway.payment_events (
 
     delivery_id BIGINT
         GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -127,7 +127,7 @@ CREATE TABLE gateway.payment_events (
 -- 3. GATEWAY REFUNDS
 -- =====================================================
 
-CREATE TABLE gateway.gateway_refunds (
+CREATE TABLE IF NOT EXISTS gateway.gateway_refunds (
 
     refund_id BIGINT
         GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -173,7 +173,7 @@ CREATE TABLE gateway.gateway_refunds (
 -- 4. AUTOMATIC UPDATE TIMESTAMPS
 -- =====================================================
 
-CREATE FUNCTION gateway.set_updated_at()
+CREATE OR REPLACE FUNCTION gateway.set_updated_at()
 RETURNS TRIGGER AS $$
 BEGIN
     NEW.updated_at = clock_timestamp();
@@ -182,12 +182,14 @@ END;
 $$ LANGUAGE plpgsql;
 
 
+DROP TRIGGER IF EXISTS trg_payment_attempts_updated ON gateway.payment_attempts;
 CREATE TRIGGER trg_payment_attempts_updated
 BEFORE UPDATE ON gateway.payment_attempts
 FOR EACH ROW
 EXECUTE FUNCTION gateway.set_updated_at();
 
 
+DROP TRIGGER IF EXISTS trg_gateway_refunds_updated ON gateway.gateway_refunds;
 CREATE TRIGGER trg_gateway_refunds_updated
 BEFORE UPDATE ON gateway.gateway_refunds
 FOR EACH ROW
@@ -198,29 +200,29 @@ EXECUTE FUNCTION gateway.set_updated_at();
 -- 5. PERFORMANCE INDEXES
 -- =====================================================
 
-CREATE INDEX idx_attempts_updated
+CREATE INDEX IF NOT EXISTS idx_attempts_updated
 ON gateway.payment_attempts(updated_at, attempt_id);
 
-CREATE INDEX idx_captured_transactions
+CREATE INDEX IF NOT EXISTS idx_captured_transactions
 ON gateway.payment_attempts(transaction_id)
 WHERE payment_status = 'CAPTURED';
 
-CREATE INDEX idx_events_event_id
+CREATE INDEX IF NOT EXISTS idx_events_event_id
 ON gateway.payment_events(event_id);
 
-CREATE INDEX idx_events_attempt_time
+CREATE INDEX IF NOT EXISTS idx_events_attempt_time
 ON gateway.payment_events(attempt_id, event_time);
 
-CREATE INDEX idx_events_received
+CREATE INDEX IF NOT EXISTS idx_events_received
 ON gateway.payment_events(received_at, delivery_id);
 
-CREATE INDEX idx_gateway_refund_attempt
+CREATE INDEX IF NOT EXISTS idx_gateway_refund_attempt
 ON gateway.gateway_refunds(attempt_id);
 
-CREATE INDEX idx_gateway_refund_reference
+CREATE INDEX IF NOT EXISTS idx_gateway_refund_reference
 ON gateway.gateway_refunds(refund_reference);
 
-CREATE INDEX idx_gateway_refunds_updated
+CREATE INDEX IF NOT EXISTS idx_gateway_refunds_updated
 ON gateway.gateway_refunds(updated_at, refund_id);
 
 COMMIT;
